@@ -1,6 +1,8 @@
 """FastAPI application entry point: exposes the event management endpoints."""
 
-from fastapi import Depends, FastAPI, Request, status
+import datetime
+
+from fastapi import Depends, FastAPI, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -64,9 +66,21 @@ def create_event(data: schemas.EventCreate, db: Session = Depends(get_db)):
     tags=["Events"],
     summary="Retrieve all events",
 )
-def list_events(db: Session = Depends(get_db)):
-    """Return all events ordered by date."""
-    return services.get_events(db)
+def list_events(
+    skip: int = Query(0, ge=0, description="Number of events to skip"),
+    limit: int = Query(
+        10, ge=1, le=100, description="Maximum number of events to return"
+    ),
+    title: str | None = Query(
+        None, min_length=1, description="Search in title (case-insensitive)"
+    ),
+    date: datetime.date | None = Query(
+        None, description="Only events on this date (YYYY-MM-DD)"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Return events ordered by date, with optional pagination and filters."""
+    return services.get_events(db, skip, limit, title, date)
 
 
 @app.get(
@@ -138,9 +152,16 @@ def register_for_event(
     tags=["Registrations"],
     summary="View all registrations for an event",
 )
-def list_registrations(event_id: int, db: Session = Depends(get_db)):
-    """Return every registration of the given event."""
-    return services.get_registrations(db, event_id)
+def list_registrations(
+    event_id: int,
+    skip: int = Query(0, ge=0, description="Number of registrations to skip"),
+    limit: int = Query(
+        10, ge=1, le=100, description="Maximum number of registrations to return"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Return the registrations of the given event, paginated."""
+    return services.get_registrations(db, event_id, skip, limit)
 
 
 @app.delete(

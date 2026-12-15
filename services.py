@@ -1,5 +1,7 @@
 """Business logic and database operations for events and registrations."""
 
+from datetime import date, datetime, time, timedelta
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -37,9 +39,31 @@ def create_event(db: Session, data: schemas.EventCreate) -> models.Event:
     return event
 
 
-def get_events(db: Session) -> list[models.Event]:
-    """Return all events ordered by date."""
-    return list(db.scalars(select(models.Event).order_by(models.Event.event_date)))
+def get_events(
+    db: Session,
+    skip: int = 0,
+    limit: int = 10,
+    title: str | None = None,
+    event_date: date | None = None,
+) -> list[models.Event]:
+    """Return events with optional title/date filters and pagination."""
+    query = select(models.Event)
+
+    # Case-insensitive partial match: "python" finds "Python Workshop"
+    if title:
+        query = query.where(models.Event.title.ilike(f"%{title}%"))
+
+    # Match any event that takes place on the given calendar day
+    if event_date:
+        day_start = datetime.combine(event_date, time.min)
+        query = query.where(
+            models.Event.event_date >= day_start,
+            models.Event.event_date < day_start + timedelta(days=1),
+        )
+
+    # id is a tie-breaker so pages stay stable when dates are equal
+    query = query.order_by(models.Event.event_date, models.Event.id)
+    return list(db.scalars(query.offset(skip).limit(limit)))
 
 
 def get_event(db: Session, event_id: int) -> models.Event:
@@ -114,14 +138,18 @@ def create_registration(
     return registration
 
 
-def get_registrations(db: Session, event_id: int) -> list[models.Registration]:
-    """Return all registrations of an event (404 if the event does not exist)."""
+def get_registrations(
+    db: Session, event_id: int, skip: int = 0, limit: int = 10
+) -> list[models.Registration]:
+    """Return an event's registrations, paginated (404 if the event does not exist)."""
     get_event(db, event_id)
     return list(
         db.scalars(
             select(models.Registration)
             .where(models.Registration.event_id == event_id)
-            .order_by(models.Registration.registered_at)
+            .order_by(models.Registration.registered_at, models.Registration.id)
+            .offset(skip)
+            .limit(limit)
         )
     )
 
