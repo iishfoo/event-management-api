@@ -12,9 +12,7 @@ class EventBase(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True)
 
     title: str = Field(min_length=1, max_length=200, examples=["Python Workshop"])
-    description: str | None = Field(
-        default=None, examples=["Hands-on intro to FastAPI"]
-    )
+    description: str | None = Field(default=None, examples=["Hands-on intro to FastAPI"])
     event_date: datetime = Field(examples=["2026-11-20T10:00:00"])
     location: str = Field(min_length=1, max_length=255, examples=["Conference Room A"])
     max_capacity: int = Field(gt=0, examples=[50])  # must be greater than zero
@@ -56,3 +54,29 @@ class RegistrationResponse(BaseModel):
     employee_name: str
     employee_email: EmailStr
     registered_at: datetime
+
+
+class UserCreate(BaseModel):
+    """Request body for registering a new user account."""
+
+    # The pattern also keeps spaces out of usernames
+    username: str = Field(
+        min_length=3, max_length=50, pattern=r"^[A-Za-z0-9_.-]+$", examples=["osama_admin"]
+    )
+    password: str = Field(min_length=8, max_length=128, examples=["a-strong-password"])
+
+
+class UserResponse(BaseModel):
+    """User data returned by the API (never includes the password)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+
+
+class Token(BaseModel):
+    """Response returned after a successful login."""
+
+    access_token: str
+    token_type: str = "bearer"

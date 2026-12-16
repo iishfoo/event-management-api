@@ -2,15 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import (
-    DateTime,
-    ForeignKey,
-    Integer,
-    String,
-    Text,
-    UniqueConstraint,
-    func,
-)
+from sqlalchemy import DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, func
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db import Base
@@ -57,3 +49,14 @@ class Registration(Base):
     )
 
     event: Mapped["Event"] = relationship(back_populates="registrations")
+
+
+class User(Base):
+    """A user who can log in and manage events (JWT authentication)."""
+
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True, nullable=False)
+    # Only the hash is stored, never the real password
+    hashed_password: Mapped[str] = mapped_column(String(255), nullable=False)
