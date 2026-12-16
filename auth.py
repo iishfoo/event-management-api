@@ -10,7 +10,7 @@ from fastapi.security import OAuth2PasswordBearer
 from jwt.exceptions import InvalidTokenError
 from pwdlib import PasswordHash
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.ext.asyncio import AsyncSession
 
 import models
 from db import get_db
@@ -33,12 +33,15 @@ oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
 
 
 def hash_password(password: str) -> str:
-    """Return a secure hash of the given plain-text password."""
+    """Return a secure hash of the given plain-text password.
+
+    This is CPU-heavy, so async code calls it through asyncio.to_thread.
+    """
     return password_hash.hash(password)
 
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
-    """Check a plain-text password against its stored hash."""
+    """Check a plain-text password against its stored hash (CPU-heavy as well)."""
     return password_hash.verify(plain_password, hashed_password)
 
 
@@ -49,8 +52,8 @@ def create_access_token(username: str) -> str:
     return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def get_current_user(
-    token: str = Depends(oauth2_scheme), db: Session = Depends(get_db)
+async def get_current_user(
+    token: str = Depends(oauth2_scheme), db: AsyncSession = Depends(get_db)
 ) -> models.User:
     """FastAPI dependency: return the logged-in user or raise 401.
 
@@ -71,7 +74,7 @@ def get_current_user(
     if username is None:
         raise credentials_error
 
-    user = db.scalar(select(models.User).where(models.User.username == username))
+    user = await db.scalar(select(models.User).where(models.User.username == username))
     if user is None:
         raise credentials_error
     return user
