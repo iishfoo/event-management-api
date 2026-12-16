@@ -20,10 +20,11 @@ class Event(Base):
     location: Mapped[str] = mapped_column(String(255), nullable=False)
     max_capacity: Mapped[int] = mapped_column(Integer, nullable=False)
 
-    # One event has many registrations. If an event is deleted,
-    # its registrations are deleted too (cascade).
+    # One event has many registrations. passive_deletes=True lets the database
+    # remove them through the foreign key's ON DELETE CASCADE, so the ORM does
+    # not have to load them first (lazy loading is not allowed in async code).
     registrations: Mapped[list["Registration"]] = relationship(
-        back_populates="event", cascade="all, delete-orphan"
+        back_populates="event", cascade="all, delete-orphan", passive_deletes=True
     )
 
 
