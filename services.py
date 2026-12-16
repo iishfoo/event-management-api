@@ -1,4 +1,4 @@
-"""Business logic and database operations for events and registrations."""
+"""Business logic and database operations for events, registrations and users."""
 
 from datetime import date, datetime, time, timedelta
 
@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+import auth
 import models
 import schemas
 
@@ -28,7 +29,6 @@ def _count_registrations(db: Session, event_id: int) -> int:
 
 
 # ---------------------------------------------------------------- Events
-
 
 def create_event(db: Session, data: schemas.EventCreate) -> models.Event:
     """Create and return a new event."""
@@ -78,9 +78,7 @@ def update_event(db: Session, event_id: int, data: schemas.EventUpdate) -> model
     """Replace an event's fields. Capacity cannot drop below current registrations."""
     event = get_event(db, event_id)
     if data.max_capacity < _count_registrations(db, event_id):
-        raise ConflictError(
-            "max_capacity is lower than the number of existing registrations"
-        )
+        raise ConflictError("max_capacity is lower than the number of existing registrations")
     for field, value in data.model_dump().items():
         setattr(event, field, value)
     db.commit()
@@ -96,7 +94,6 @@ def delete_event(db: Session, event_id: int) -> None:
 
 
 # --------------------------------------------------------- Registrations
-
 
 def create_registration(
     db: Session, event_id: int, data: schemas.RegistrationCreate
@@ -161,3 +158,32 @@ def delete_registration(db: Session, registration_id: int) -> None:
         raise NotFoundError(f"Registration {registration_id} not found")
     db.delete(registration)
     db.commit()
+
+
+# ----------------------------------------------------------------- Users
+
+def create_user(db: Session, data: schemas.UserCreate) -> models.User:
+    """Create a user account with a hashed password (409 if the name is taken)."""
+    username = data.username.lower()  # "Ali" and "ali" are the same account
+
+    if db.scalar(select(models.User.id).where(models.User.username == username)):
+        raise ConflictError("Username is already taken")
+
+    user = models.User(username=username, hashed_password=auth.hash_password(data.password))
+    db.add(user)
+    try:
+        db.commit()
+    except IntegrityError:
+        # The unique constraint catches two simultaneous sign-ups
+        db.rollback()
+        raise ConflictError("Username is already taken")
+    db.refresh(user)
+    return user
+
+
+def authenticate_user(db: Session, username: str, password: str) -> models.User | None:
+    """Return the user if the credentials are correct, otherwise None."""
+    user = db.scalar(select(models.User).where(models.User.username == username.lower()))
+    if user is None or not auth.verify_password(password, user.hashed_password):
+        return None
+    return user
