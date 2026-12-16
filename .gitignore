@@ -3,6 +3,7 @@ venv/
 __pycache__/
 .env
 *.pyc
+.pytest_cache/
 "@ | Set-Content .gitignore
 
 "# Corporate Event Management API" | Set-Content README.md
